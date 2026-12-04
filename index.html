@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdownライブプレビュー + チートシート</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  #editor { font-family: 'Courier New', Courier, monospace; tab-size: 2; }
+  #preview h1 { font-size: 1.75rem; font-weight: 700; margin: 1rem 0 0.5rem; border-bottom: 2px solid #e5e7eb; padding-bottom: 0.25rem; }
+  #preview h2 { font-size: 1.4rem; font-weight: 700; margin: 0.9rem 0 0.4rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.2rem; }
+  #preview h3 { font-size: 1.15rem; font-weight: 600; margin: 0.75rem 0 0.3rem; }
+  #preview p { margin: 0.5rem 0; line-height: 1.65; }
+  #preview strong { font-weight: 700; }
+  #preview em { font-style: italic; }
+  #preview code { background: #f3f4f6; padding: 0.1em 0.4em; border-radius: 3px; font-family: monospace; font-size: 0.875em; }
+  #preview pre { background: #1e293b; color: #e2e8f0; padding: 1rem; border-radius: 8px; overflow-x: auto; margin: 0.75rem 0; }
+  #preview pre code { background: transparent; padding: 0; color: inherit; font-size: 0.875rem; }
+  #preview blockquote { border-left: 4px solid #6366f1; padding: 0.5rem 1rem; margin: 0.5rem 0; background: #f5f3ff; color: #4c1d95; border-radius: 0 4px 4px 0; }
+  #preview ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
+  #preview ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
+  #preview li { margin: 0.2rem 0; }
+  #preview table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
+  #preview th { background: #f3f4f6; border: 1px solid #d1d5db; padding: 0.4rem 0.75rem; text-align: left; font-weight: 600; }
+  #preview td { border: 1px solid #d1d5db; padding: 0.4rem 0.75rem; }
+  #preview hr { border: none; border-top: 2px solid #e5e7eb; margin: 1rem 0; }
+  #preview .task-item { list-style: none; display: flex; align-items: center; gap: 0.5rem; }
+  #preview .task-item input { accent-color: #6366f1; }
+  #preview a { color: #6366f1; text-decoration: underline; }
+  .toolbar-btn { @apply px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded border border-gray-300 font-mono transition; }
+  #cheatsheet { transition: transform 0.2s, opacity 0.2s; }
+</style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+
+<div class="flex flex-col h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 px-4 py-2 flex items-center justify-between flex-shrink-0 shadow-sm">
+    <div class="flex items-center gap-3">
+      <h1 class="text-lg font-bold text-gray-900">Markdownライブプレビュー</h1>
+      <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium">GFM対応</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="toggleCheatsheet()" class="text-xs px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg border border-indigo-200 hover:bg-indigo-100 transition font-medium" id="cheat-btn">
+        📋 チートシート
+      </button>
+      <button onclick="clearEditor()" class="text-xs px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg border border-gray-300 hover:bg-gray-200 transition">
+        クリア
+      </button>
+    </div>
+  </header>
+
+  <!-- Toolbar -->
+  <div class="bg-white border-b border-gray-200 px-4 py-2 flex gap-1 flex-wrap flex-shrink-0">
+    <button class="toolbar-btn" onclick="insertMarkdown('# ', '')" title="見出し1">H1</button>
+    <button class="toolbar-btn" onclick="insertMarkdown('## ', '')" title="見出し2">H2</button>
+    <button class="toolbar-btn" onclick="insertMarkdown('### ', '')" title="見出し3">H3</button>
+    <span class="border-r border-gray-300 mx-1"></span>
+    <button class="toolbar-btn font-bold" onclick="wrapMarkdown('**', '**')" title="太字">B</button>
+    <button class="toolbar-btn italic" onclick="wrapMarkdown('*', '*')" title="斜体">I</button>
+    <button class="toolbar-btn" onclick="wrapMarkdown('`', '`')" title="インラインコード">｀</button>
+    <span class="border-r border-gray-300 mx-1"></span>
+    <button class="toolbar-btn" onclick="insertMarkdown('- ', '')" title="リスト">• リスト</button>
+    <button class="toolbar-btn" onclick="insertMarkdown('1. ', '')" title="番号付きリスト">1. リスト</button>
+    <button class="toolbar-btn" onclick="insertMarkdown('- [ ] ', '')" title="タスク">☐ タスク</button>
+    <span class="border-r border-gray-300 mx-1"></span>
+    <button class="toolbar-btn" onclick="insertMarkdown('> ', '')" title="引用">❝ 引用</button>
+    <button class="toolbar-btn" onclick="insertCodeBlock()" title="コードブロック">``` コード</button>
+    <button class="toolbar-btn" onclick="insertMarkdown('---', '')" title="区切り線">— 区切り</button>
+    <button class="toolbar-btn" onclick="insertTable()" title="テーブル">⊞ テーブル</button>
+  </div>
+
+  <!-- Main Content -->
+  <div class="flex flex-1 overflow-hidden relative">
+    <!-- Editor Pane -->
+    <div class="w-1/2 flex flex-col border-r border-gray-200 bg-white min-w-0">
+      <div class="px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Markdown</span>
+        <span class="text-xs text-gray-400" id="char-count">0 文字</span>
+      </div>
+      <textarea
+        id="editor"
+        class="flex-1 p-4 text-sm text-gray-800 outline-none resize-none overflow-auto"
+        placeholder="Markdownを入力してください..."
+        oninput="onEditorInput()"
+        onkeydown="handleTab(event)"
+        aria-label="Markdownエディター"
+        spellcheck="false"
+      ></textarea>
+    </div>
+
+    <!-- Preview Pane -->
+    <div class="w-1/2 flex flex-col bg-white min-w-0">
+      <div class="px-3 py-1.5 bg-gray-50 border-b border-gray-200">
+        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide">プレビュー</span>
+      </div>
+      <div id="preview" class="flex-1 p-4 overflow-auto text-sm text-gray-800"></div>
+    </div>
+
+    <!-- Cheatsheet Panel -->
+    <div id="cheatsheet" class="absolute right-0 top-0 h-full w-72 bg-white border-l border-gray-200 shadow-xl overflow-y-auto z-10 hidden">
+      <div class="sticky top-0 bg-indigo-600 text-white px-4 py-3 flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Markdown チートシート</h2>
+        <button onclick="toggleCheatsheet()" class="text-indigo-200 hover:text-white text-lg leading-none" aria-label="チートシートを閉じる">×</button>
+      </div>
+      <div class="p-4 space-y-5 text-xs" id="cheat-content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LS_KEY = 'md_editor_v1';
+let debounceTimer = null;
+let cheatOpen = false;
+
+const CHEAT_DATA = [
+  { section: '見出し', items: [
+    { syntax: '# 見出し1', desc: 'H1 タイトル' },
+    { syntax: '## 見出し2', desc: 'H2 セクション' },
+    { syntax: '### 見出し3', desc: 'H3 サブセクション' },
+  ]},
+  { section: 'テキスト装飾', items: [
+    { syntax: '**太字**', desc: '太字' },
+    { syntax: '*斜体*', desc: '斜体' },
+    { syntax: '~~打消し~~', desc: '打ち消し線' },
+    { syntax: '`コード`', desc: 'インラインコード' },
+  ]},
+  { section: 'リスト', items: [
+    { syntax: '- 項目', desc: '箇条書き' },
+    { syntax: '1. 項目', desc: '番号付き' },
+    { syntax: '- [ ] タスク', desc: 'タスク（未完）' },
+    { syntax: '- [x] タスク', desc: 'タスク（完了）' },
+  ]},
+  { section: 'コード', items: [
+    { syntax: '```言語\nコード\n```', desc: 'コードブロック' },
+    { syntax: '`インライン`', desc: 'インラインコード' },
+  ]},
+  { section: 'リンク / 画像', items: [
+    { syntax: '[テキスト](URL)', desc: 'リンク' },
+    { syntax: '![代替テキスト](URL)', desc: '画像' },
+  ]},
+  { section: 'テーブル', items: [
+    { syntax: '| 列1 | 列2 |\n|-----|-----|\n| セル | セル |', desc: 'テーブル' },
+  ]},
+  { section: 'その他', items: [
+    { syntax: '> 引用文', desc: 'ブロック引用' },
+    { syntax: '---', desc: '水平線' },
+  ]},
+];
+
+function buildCheatsheet() {
+  const el = document.getElementById('cheat-content');
+  el.innerHTML = '';
+  CHEAT_DATA.forEach(group => {
+    const sec = document.createElement('div');
+    const title = document.createElement('h3');
+    title.className = 'font-bold text-gray-700 uppercase tracking-wide text-xs mb-2 border-b border-gray-100 pb-1';
+    title.textContent = group.section;
+    sec.appendChild(title);
+    group.items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'mb-2';
+      const pre = document.createElement('pre');
+      pre.className = 'bg-gray-900 text-green-300 rounded px-2 py-1 font-mono text-xs whitespace-pre-wrap mb-0.5';
+      pre.textContent = item.syntax;
+      const desc = document.createElement('p');
+      desc.className = 'text-gray-500';
+      desc.textContent = item.desc;
+      row.appendChild(pre);
+      row.appendChild(desc);
+      sec.appendChild(row);
+    });
+    el.appendChild(sec);
+  });
+}
+
+function toggleCheatsheet() {
+  cheatOpen = !cheatOpen;
+  const cs = document.getElementById('cheatsheet');
+  cs.classList.toggle('hidden', !cheatOpen);
+  document.getElementById('cheat-btn').textContent = cheatOpen ? '× 閉じる' : '📋 チートシート';
+}
+
+function parseMarkdown(text) {
+  // Sanitize: remove script tags
+  text = text.replace(/<script[\s\S]*?<\/script>/gi, '');
+  text = text.replace(/<\/?(script|iframe|object|embed|form|input|button)[^>]*>/gi, '');
+
+  const lines = text.split('\n');
+  let html = '';
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Code block
+    if (line.startsWith('```')) {
+      const lang = line.slice(3).trim();
+      let code = '';
+      i++;
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        code += lines[i] + '\n';
+        i++;
+      }
+      html += '<pre><code>' + escapeHtml(code.trimEnd()) + '</code></pre>';
+      i++;
+      continue;
+    }
+
+    // HR
+    if (/^(\-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
+      html += '<hr>';
+      i++;
+      continue;
+    }
+
+    // Headings
+    const h = line.match(/^(#{1,6})\s+(.+)/);
+    if (h) {
+      const lvl = h[1].length;
+      html += '<h' + lvl + '>' + inlineParse(h[2]) + '</h' + lvl + '>';
+      i++;
+      continue;
+    }
+
+    // Blockquote
+    if (line.startsWith('> ')) {
+      let bq = line.slice(2);
+      while (i + 1 < lines.length && lines[i+1].startsWith('> ')) {
+        i++;
+        bq += ' ' + lines[i].slice(2);
+      }
+      html += '<blockquote>' + inlineParse(bq) + '</blockquote>';
+      i++;
+      continue;
+    }
+
+    // Table
+    if (line.includes('|') && i + 1 < lines.length && lines[i+1].match(/^\|[\s\-|:]+\|?$/)) {
+      const headers = parseTableRow(line);
+      i += 2; // skip separator
+      let thtml = '<table><thead><tr>' + headers.map(h => '<th>' + inlineParse(h) + '</th>').join('') + '</tr></thead><tbody>';
+      while (i < lines.length && lines[i].includes('|')) {
+        const cells = parseTableRow(lines[i]);
+        thtml += '<tr>' + cells.map(c => '<td>' + inlineParse(c) + '</td>').join('') + '</tr>';
+        i++;
+      }
+      thtml += '</tbody></table>';
+      html += thtml;
+      continue;
+    }
+
+    // Task list
+    if (line.match(/^[-*]\s+\[[ x]\]\s+/)) {
+      let ulhtml = '<ul>';
+      while (i < lines.length && lines[i].match(/^[-*]\s+\[[ x]\]\s+/)) {
+        const checked = lines[i].match(/^[-*]\s+\[x\]/i) !== null;
+        const content = lines[i].replace(/^[-*]\s+\[[ x]\]\s+/i, '');
+        ulhtml += '<li class="task-item"><input type="checkbox"' + (checked ? ' checked' : '') + ' disabled aria-label="' + escapeAttr(content) + '"><span>' + inlineParse(content) + '</span></li>';
+        i++;
+      }
+      ulhtml += '</ul>';
+      html += ulhtml;
+      continue;
+    }
+
+    // Unordered list
+    if (line.match(/^[-*+]\s+/)) {
+      let ulhtml = '<ul>';
+      while (i < lines.length && lines[i].match(/^[-*+]\s+/)) {
+        const content = lines[i].replace(/^[-*+]\s+/, '');
+        ulhtml += '<li>' + inlineParse(content) + '</li>';
+        i++;
+      }
+      ulhtml += '</ul>';
+      html += ulhtml;
+      continue;
+    }
+
+    // Ordered list
+    if (line.match(/^\d+\.\s+/)) {
+      let olhtml = '<ol>';
+      while (i < lines.length && lines[i].match(/^\d+\.\s+/)) {
+        const content = lines[i].replace(/^\d+\.\s+/, '');
+        olhtml += '<li>' + inlineParse(content) + '</li>';
+        i++;
+      }
+      olhtml += '</ol>';
+      html += olhtml;
+      continue;
+    }
+
+    // Blank line
+    if (line.trim() === '') {
+      i++;
+      continue;
+    }
+
+    // Paragraph
+    let para = line;
+    while (i + 1 < lines.length && lines[i+1].trim() !== '' &&
+           !lines[i+1].match(/^[#>\-*+`\|]/) && !lines[i+1].match(/^\d+\./)) {
+      i++;
+      para += ' ' + lines[i];
+    }
+    html += '<p>' + inlineParse(para) + '</p>';
+    i++;
+  }
+
+  return html;
+}
+
+function parseTableRow(line) {
+  return line.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function escapeAttr(str) {
+  return str.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function inlineParse(text) {
+  // Escape HTML first
+  text = escapeHtml(text);
+  // Bold
+  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/__(.+?)__/g, '<strong>$1</strong>');
+  // Italic
+  text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  text = text.replace(/_(.+?)_/g, '<em>$1</em>');
+  // Strikethrough
+  text = text.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  // Inline code
+  text = text.replace(/`(.+?)`/g, '<code>$1</code>');
+  // Links
+  text = text.replace(/\[(.+?)\]\((.+?)\)/g, (_, t, u) => {
+    // Only allow safe URLs
+    const safe = u.match(/^(https?:\/\/|\/|\.\/|#)/) ? u : '#';
+    return '<a href="' + escapeAttr(safe) + '" rel="noopener noreferrer">' + t + '</a>';
+  });
+  // Images
+  text = text.replace(/!\[(.+?)\]\((.+?)\)/g, (_, alt, src) => {
+    const safe = src.match(/^(https?:\/\/|\/|\.\/|data:image\/)/) ? src : '';
+    return safe ? '<img src="' + escapeAttr(safe) + '" alt="' + escapeAttr(alt) + '" style="max-width:100%">' : '[image: ' + alt + ']';
+  });
+  return text;
+}
+
+function onEditorInput() {
+  const val = document.getElementById('editor').value;
+  document.getElementById('char-count').textContent = val.length + ' 文字';
+
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    // Update preview
+    document.getElementById('preview').innerHTML = parseMarkdown(val);
+    // Save to localStorage
+    localStorage.setItem(LS_KEY, val);
+  }, 500);
+}
+
+function insertMarkdown(prefix, suffix) {
+  const ta = document.getElementById('editor');
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const val = ta.value;
+  const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+  const insertion = '\n' + prefix;
+  ta.value = val.slice(0, lineStart) + prefix + val.slice(lineStart);
+  ta.selectionStart = ta.selectionEnd = lineStart + prefix.length + (start - lineStart);
+  ta.focus();
+  onEditorInput();
+}
+
+function wrapMarkdown(before, after) {
+  const ta = document.getElementById('editor');
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const sel = ta.value.slice(start, end) || 'テキスト';
+  ta.value = ta.value.slice(0, start) + before + sel + after + ta.value.slice(end);
+  ta.selectionStart = start + before.length;
+  ta.selectionEnd = start + before.length + sel.length;
+  ta.focus();
+  onEditorInput();
+}
+
+function insertCodeBlock() {
+  const ta = document.getElementById('editor');
+  const start = ta.selectionStart;
+  const insert = '```\nコードをここに入力\n```\n';
+  ta.value = ta.value.slice(0, start) + insert + ta.value.slice(start);
+  ta.selectionStart = ta.selectionEnd = start + insert.length;
+  ta.focus();
+  onEditorInput();
+}
+
+function insertTable() {
+  const ta = document.getElementById('editor');
+  const start = ta.selectionStart;
+  const insert = '\n| 列1 | 列2 | 列3 |\n|-----|-----|-----|\n| セル | セル | セル |\n';
+  ta.value = ta.value.slice(0, start) + insert + ta.value.slice(start);
+  ta.selectionStart = ta.selectionEnd = start + insert.length;
+  ta.focus();
+  onEditorInput();
+}
+
+function handleTab(e) {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const ta = e.target;
+    const start = ta.selectionStart;
+    ta.value = ta.value.slice(0, start) + '  ' + ta.value.slice(ta.selectionEnd);
+    ta.selectionStart = ta.selectionEnd = start + 2;
+    onEditorInput();
+  }
+}
+
+function clearEditor() {
+  if (confirm('エディターの内容をクリアしますか？')) {
+    document.getElementById('editor').value = '';
+    document.getElementById('preview').innerHTML = '';
+    document.getElementById('char-count').textContent = '0 文字';
+    localStorage.removeItem(LS_KEY);
+  }
+}
+
+// Init
+const saved = localStorage.getItem(LS_KEY);
+const defaultContent = `# Markdownライブプレビュー
+
+**太字** と *斜体* と \`インラインコード\` のサンプルです。
+
+## リスト
+
+- 箇条書き1
+- 箇条書き2
+  - ネスト項目
+
+## タスクリスト
+
+- [x] 完了タスク
+- [ ] 未完了タスク
+
+## テーブル
+
+| 名前 | 役割 | スコア |
+|------|------|--------|
+| 田中 | PM | 95 |
+| 佐藤 | Dev | 88 |
+
+## コードブロック
+
+\`\`\`javascript
+const hello = () => console.log("Hello, World!");
+\`\`\`
+
+> これは引用文です。
+
+---
+
+以上がサンプルです。左ペインを編集して右ペインでリアルタイムプレビューを確認してください。`;
+
+document.getElementById('editor').value = saved || defaultContent;
+onEditorInput();
+buildCheatsheet();
+</script>
+</body>
+</html>
